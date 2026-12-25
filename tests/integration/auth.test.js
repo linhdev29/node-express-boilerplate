@@ -96,6 +96,51 @@ describe('Auth routes', () => {
     });
   });
 
+  describe('a password with leading and trailing spaces', () => {
+    const password = '  password1  ';
+    const login = (body) => request(app).post('/v1/auth/login').send(body);
+
+    test('should work exactly as typed after registering', async () => {
+      const email = 'spaces@example.com';
+      await request(app).post('/v1/auth/register').send({ name: 'Spaces', email, password }).expect(httpStatus.CREATED);
+
+      await login({ email, password }).expect(httpStatus.OK);
+      await login({ email, password: password.trim() }).expect(httpStatus.UNAUTHORIZED);
+    });
+
+    test('should work exactly as typed after a password reset', async () => {
+      await insertUsers([userOne]);
+      const { email } = userOne;
+      const token = await tokenService.generateResetPasswordToken(email);
+      await request(app).post('/v1/auth/reset-password').query({ token }).send({ password }).expect(httpStatus.NO_CONTENT);
+
+      await login({ email, password }).expect(httpStatus.OK);
+      await login({ email, password: password.trim() }).expect(httpStatus.UNAUTHORIZED);
+    });
+  });
+
+  describe('password hashing', () => {
+    test('should hash new passwords with cost 12', async () => {
+      const body = { name: 'New User', email: 'new.user@example.com', password: 'password1' };
+      await request(app).post('/v1/auth/register').send(body).expect(httpStatus.CREATED);
+
+      expect(bcrypt.getRounds((await User.findOne({ email: body.email })).password)).toBe(12);
+    });
+
+    test('should accept an existing cost 8 hash and leave it as it is', async () => {
+      await insertUsers([userOne]);
+      const { password: hash } = await User.findById(userOne._id);
+      expect(bcrypt.getRounds(hash)).toBe(8);
+
+      await request(app)
+        .post('/v1/auth/login')
+        .send({ email: userOne.email, password: userOne.password })
+        .expect(httpStatus.OK);
+
+      expect((await User.findById(userOne._id)).password).toBe(hash);
+    });
+  });
+
   describe('POST /v1/auth/login', () => {
     test('should return 200 and login user if email and password match', async () => {
       await insertUsers([userOne]);

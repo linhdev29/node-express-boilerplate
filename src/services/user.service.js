@@ -5,6 +5,19 @@ const ApiError = require('../utils/ApiError');
 const { tokenTypes } = require('../config/tokens');
 
 /**
+ * Convert the duplicate key error of the unique email index, which concurrent requests can still hit after the
+ * isEmailTaken check. Any other error is returned as it is
+ * @param {Error} error
+ * @returns {Error}
+ */
+const convertDuplicateEmailError = (error) => {
+  if (error.code === 11000 && error.keyPattern && error.keyPattern.email) {
+    return new ApiError(httpStatus.BAD_REQUEST, 'Email already taken');
+  }
+  return error;
+};
+
+/**
  * Create a user
  * @param {Object} userBody
  * @returns {Promise<User>}
@@ -13,7 +26,11 @@ const createUser = async (userBody) => {
   if (await User.isEmailTaken(userBody.email)) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'Email already taken');
   }
-  return User.create(userBody);
+  try {
+    return await User.create(userBody);
+  } catch (error) {
+    throw convertDuplicateEmailError(error);
+  }
 };
 
 /**
@@ -87,7 +104,7 @@ const updateUserById = async (userId, updateBody, requiredState) => {
       // the user was changed or deleted since it was read: start over from the current state
       return updateUserById(userId, updateBody, requiredState);
     }
-    throw error;
+    throw convertDuplicateEmailError(error);
   }
 
   const revokedTypes = [];
@@ -116,7 +133,7 @@ const markEmailVerified = async (userId, email) => {
 };
 
 /**
- * Delete user by id
+ * Delete user by id, together with all of their tokens
  * @param {ObjectId} userId
  * @returns {Promise<User>}
  */
@@ -126,6 +143,7 @@ const deleteUserById = async (userId) => {
     throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
   }
   await user.remove();
+  await Token.deleteMany({ user: user._id });
   return user;
 };
 

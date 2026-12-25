@@ -5,7 +5,7 @@ const createUser = {
   body: Joi.object().keys({
     email: Joi.string().required().email(),
     password: Joi.string().required().custom(password),
-    name: Joi.string().required(),
+    name: Joi.string().trim().required(),
     role: Joi.string().required().valid('user', 'admin'),
   }),
 };
@@ -15,7 +15,7 @@ const getUsers = {
     name: Joi.string(),
     role: Joi.string(),
     sortBy: Joi.string(),
-    limit: Joi.number().integer(),
+    limit: Joi.number().integer().max(100),
     page: Joi.number().integer(),
   }),
 };
@@ -35,7 +35,7 @@ const updateUser = {
       email: Joi.string().email(),
       password: Joi.string().custom(password),
       currentPassword: Joi.string(),
-      name: Joi.string(),
+      name: Joi.string().trim(),
     })
     .or('email', 'password', 'name'),
 };

@@ -43,6 +43,9 @@ const tokenSchema = mongoose.Schema(
   }
 );
 
+// let MongoDB remove tokens once they expire
+tokenSchema.index({ expires: 1 }, { expireAfterSeconds: 0 });
+
 // add plugin that converts mongoose to json
 tokenSchema.plugin(toJSON);
 

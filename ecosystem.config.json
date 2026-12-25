@@ -6,6 +6,7 @@
       "instances": 1,
       "autorestart": true,
       "watch": false,
+      "kill_timeout": 12000,
       "time": true,
       "env": {
         "NODE_ENV": "production"

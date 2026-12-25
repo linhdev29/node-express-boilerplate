@@ -152,6 +152,16 @@ The environment variables can be found and modified in the `.env` file. They com
 # Port number
 PORT=3000
 
+# Proxies allowed to set the client IP through X-Forwarded-For. Leave empty if clients connect directly.
+# A hop count from 0 to 10 (e.g. 1) or a comma-separated list of IPs, subnets, loopback, linklocal or uniquelocal
+TRUST_PROXY=
+
+# Comma-separated origins allowed to call the API from a browser (e.g. https://app.example.com), or * for any
+CORS_ORIGIN=*
+
+# URL of the front-end app, used for the links in emails (required in production)
+APP_URL=http://localhost:3000
+
 # URL of the Mongo DB
 MONGODB_URL=mongodb://127.0.0.1:27017/node-boilerplate
 

@@ -35,8 +35,8 @@ const sendResetPassword = async (email) => {
     const resetPasswordToken = await tokenService.generateResetPasswordToken(user.email);
     await emailService.sendResetPasswordEmail(user.email, resetPasswordToken);
   } catch (error) {
-    // errors can quote the token (e.g. an SMTP server echoing the message), so strip anything shaped like a JWT
-    const reason = String((error && error.message) || error).replace(/eyJ[\w-]*\.[\w-]+\.[\w-]+/g, '[redacted]');
+    // creating the token can fail with an error that quotes it
+    const reason = emailService.redactTokens((error && error.message) || error);
     logger.error(`Failed to send reset password email: ${reason}`);
   }
 };
