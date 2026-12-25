@@ -804,6 +804,19 @@ describe('User routes', () => {
         expect((await User.findById(userOne._id)).email).toBe(userOne.email);
       });
 
+      test('should not undo an email change that happens while the old email is sent again', async () => {
+        const { updateUserById } = userService;
+        jest.spyOn(userService, 'updateUserById').mockImplementationOnce(async (...args) => {
+          await updateUserById(userOne._id, { email: 'new.address@example.com' });
+          return updateUserById(...args);
+        });
+
+        await patchEmail(userOne.email, { name: 'New Name' }).expect(httpStatus.OK);
+
+        const dbUser = await User.findById(userOne._id);
+        expect(dbUser).toMatchObject({ email: 'new.address@example.com', name: 'New Name' });
+      });
+
       test('should not require currentPassword from an admin changing the email of another user', async () => {
         await insertUsers([admin]);
 
