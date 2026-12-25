@@ -4,6 +4,7 @@ const { tokenTypes } = require('../config/tokens');
 
 const tokenSchema = mongoose.Schema(
   {
+    // SHA-256 hash of the token, see token.service
     token: {
       type: String,
       required: true,
@@ -26,6 +27,15 @@ const tokenSchema = mongoose.Schema(
     blacklisted: {
       type: Boolean,
       default: false,
+    },
+    // refresh and reset password tokens: the user's tokenVersion when the token was issued
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    // verify email and reset password tokens: the address the token was issued for
+    email: {
+      type: String,
     },
   },
   {

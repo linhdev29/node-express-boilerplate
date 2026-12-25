@@ -3,7 +3,9 @@ const faker = require('faker');
 const httpStatus = require('http-status');
 const app = require('../../src/app');
 const setupTestDB = require('../utils/setupTestDB');
-const { User } = require('../../src/models');
+const { User, Token } = require('../../src/models');
+const { tokenService, userService } = require('../../src/services');
+const { tokenTypes } = require('../../src/config/tokens');
 const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
 const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
 
@@ -490,7 +492,7 @@ describe('User routes', () => {
       const res = await request(app)
         .patch(`/v1/users/${userOne._id}`)
         .set('Authorization', `Bearer ${userOneAccessToken}`)
-        .send(updateBody)
+        .send({ ...updateBody, currentPassword: userOne.password })
         .expect(httpStatus.OK);
 
       expect(res.body).not.toHaveProperty('password');
@@ -503,8 +505,7 @@ describe('User routes', () => {
       });
 
       const dbUser = await User.findById(userOne._id);
-      expect(dbUser).toBeDefined();
-      expect(dbUser.password).not.toBe(updateBody.password);
+      expect(await dbUser.isPasswordMatch(updateBody.password)).toBe(true);
       expect(dbUser).toMatchObject({ name: updateBody.name, email: updateBody.email, role: 'user' });
     });
 
@@ -620,6 +621,181 @@ describe('User routes', () => {
         .set('Authorization', `Bearer ${userOneAccessToken}`)
         .send(updateBody)
         .expect(httpStatus.BAD_REQUEST);
+    });
+
+    describe('changing password', () => {
+      const patchUser = (userId, accessToken, body) =>
+        request(app).patch(`/v1/users/${userId}`).set('Authorization', `Bearer ${accessToken}`).send(body);
+
+      test.each([
+        ['missing', {}],
+        ['wrong', { currentPassword: 'wrongPassword1' }],
+      ])('should return 400 and change nothing if currentPassword is %s', async (_, extra) => {
+        await insertUsers([userOne]);
+        await tokenService.generateAuthTokens({ id: userOne._id });
+
+        await patchUser(userOne._id, userOneAccessToken, { name: 'New Name', password: 'newPassword1', ...extra }).expect(
+          httpStatus.BAD_REQUEST
+        );
+
+        const dbUser = await User.findById(userOne._id);
+        expect(dbUser.name).toBe(userOne.name);
+        expect(await dbUser.isPasswordMatch(userOne.password)).toBe(true);
+        expect(await Token.countDocuments({ user: userOne._id })).toBe(1);
+      });
+
+      test('should require currentPassword from an admin updating themselves, however the id is written', async () => {
+        await insertUsers([admin]);
+        const body = { password: 'newPassword1' };
+
+        await patchUser(admin._id, adminAccessToken, body).expect(httpStatus.BAD_REQUEST);
+        await patchUser(admin._id.toHexString().toUpperCase(), adminAccessToken, body).expect(httpStatus.BAD_REQUEST);
+        await patchUser(admin._id, adminAccessToken, { ...body, currentPassword: admin.password }).expect(httpStatus.OK);
+      });
+
+      test('should return 400 if currentPassword is the only field', async () => {
+        await insertUsers([userOne]);
+
+        await patchUser(userOne._id, userOneAccessToken, { currentPassword: userOne.password }).expect(
+          httpStatus.BAD_REQUEST
+        );
+      });
+
+      test('should revoke only the refresh and reset password tokens of the user', async () => {
+        await insertUsers([userOne, userTwo]);
+        const { refresh } = await tokenService.generateAuthTokens({ id: userOne._id });
+        await tokenService.generateResetPasswordToken(userOne.email);
+        await tokenService.generateVerifyEmailToken({ id: userOne._id });
+        await tokenService.generateAuthTokens({ id: userTwo._id });
+
+        const res = await patchUser(userOne._id, userOneAccessToken, {
+          password: 'newPassword1',
+          currentPassword: userOne.password,
+        }).expect(httpStatus.OK);
+
+        expect(res.body).not.toHaveProperty('currentPassword');
+        await request(app)
+          .post('/v1/auth/refresh-tokens')
+          .send({ refreshToken: refresh.token })
+          .expect(httpStatus.UNAUTHORIZED);
+        const dbTokens = await Token.find({ user: userOne._id });
+        expect(dbTokens.map((token) => token.type)).toEqual([tokenTypes.VERIFY_EMAIL]);
+        expect(await Token.countDocuments({ user: userTwo._id })).toBe(1);
+      });
+
+      test('should return 409 and keep the new password if it changes after currentPassword was checked', async () => {
+        await insertUsers([userOne]);
+        const { updateUserById } = userService;
+        jest.spyOn(userService, 'updateUserById').mockImplementationOnce(async (...args) => {
+          await updateUserById(userOne._id, { password: 'resetPassword1' });
+          return updateUserById(...args);
+        });
+
+        await patchUser(userOne._id, userOneAccessToken, {
+          password: 'otherPassword1',
+          currentPassword: userOne.password,
+        }).expect(httpStatus.CONFLICT);
+
+        const dbUser = await User.findById(userOne._id);
+        expect(await dbUser.isPasswordMatch('resetPassword1')).toBe(true);
+      });
+
+      test('should let an admin change the password of another user without currentPassword and revoke tokens', async () => {
+        await insertUsers([userOne, admin]);
+        await tokenService.generateAuthTokens({ id: userOne._id });
+
+        await patchUser(userOne._id, adminAccessToken, { password: 'newPassword1' }).expect(httpStatus.OK);
+
+        const dbUser = await User.findById(userOne._id);
+        expect(await dbUser.isPasswordMatch('newPassword1')).toBe(true);
+        expect(await Token.countDocuments({ user: userOne._id })).toBe(0);
+      });
+    });
+
+    describe('tokenVersion', () => {
+      const changePassword = (password) => userService.updateUserById(userOne._id, { password });
+      const runBeforeNextSave = (action) => {
+        const originalSave = User.prototype.save;
+        jest.spyOn(User.prototype, 'save').mockImplementationOnce(async function (...args) {
+          await action();
+          return originalSave.apply(this, args);
+        });
+      };
+
+      beforeEach(async () => {
+        await insertUsers([userOne]);
+        // like the users created before the field existed
+        await User.collection.updateOne({ _id: userOne._id }, { $unset: { tokenVersion: '' } });
+      });
+
+      test('should be incremented only when the password changes', async () => {
+        await userService.updateUserById(userOne._id, { name: 'New Name' });
+        expect((await User.findById(userOne._id)).tokenVersion).toBe(0);
+
+        await changePassword('newPassword1');
+        expect((await User.findById(userOne._id)).tokenVersion).toBe(1);
+      });
+
+      test('should be incremented by each of two overlapping password changes', async () => {
+        runBeforeNextSave(() => changePassword('newPassword1'));
+
+        await changePassword('newPassword2');
+
+        const dbUser = await User.findById(userOne._id);
+        expect(dbUser.tokenVersion).toBe(2);
+        expect(await dbUser.isPasswordMatch('newPassword2')).toBe(true);
+      });
+
+      test('should not be reset by another update overlapping a password change', async () => {
+        runBeforeNextSave(() => changePassword('newPassword1'));
+
+        await userService.updateUserById(userOne._id, { name: 'New Name' });
+
+        expect(await User.findById(userOne._id)).toMatchObject({ name: 'New Name', tokenVersion: 1 });
+      });
+
+      test('should be rejected in the request body and never be returned', async () => {
+        const patch = (body) =>
+          request(app).patch(`/v1/users/${userOne._id}`).set('Authorization', `Bearer ${userOneAccessToken}`).send(body);
+
+        await patch({ tokenVersion: 5 }).expect(httpStatus.BAD_REQUEST);
+        const res = await patch({ name: 'New Name' }).expect(httpStatus.OK);
+
+        expect(res.body).not.toHaveProperty('tokenVersion');
+      });
+    });
+
+    describe('changing email', () => {
+      const patchEmail = (email) =>
+        request(app)
+          .patch(`/v1/users/${userOne._id}`)
+          .set('Authorization', `Bearer ${userOneAccessToken}`)
+          .send({ email })
+          .expect(httpStatus.OK);
+
+      beforeEach(async () => {
+        await insertUsers([{ ...userOne, isEmailVerified: true }]);
+        await tokenService.generateAuthTokens({ id: userOne._id });
+        await tokenService.generateResetPasswordToken(userOne.email);
+        await tokenService.generateVerifyEmailToken({ id: userOne._id });
+      });
+
+      test('should reset isEmailVerified and delete the tokens mailed to the old address', async () => {
+        const res = await patchEmail('new.address@example.com');
+
+        expect(res.body.isEmailVerified).toBe(false);
+        const dbUser = await User.findById(userOne._id);
+        expect(dbUser).toMatchObject({ email: 'new.address@example.com', isEmailVerified: false });
+        const dbTokens = await Token.find({ user: userOne._id });
+        expect(dbTokens.map((token) => token.type)).toEqual([tokenTypes.REFRESH]);
+      });
+
+      test('should change nothing if the same email is sent in another case', async () => {
+        const res = await patchEmail(userOne.email.toUpperCase());
+
+        expect(res.body).toMatchObject({ email: userOne.email, isEmailVerified: true });
+        expect(await Token.countDocuments({ user: userOne._id })).toBe(3);
+      });
     });
   });
 });

@@ -1,0 +1,118 @@
+const request = require('supertest');
+const httpStatus = require('http-status');
+const app = require('../../src/app');
+const authController = require('../../src/controllers/auth.controller');
+const logger = require('../../src/config/logger');
+const { emailService, tokenService, userService } = require('../../src/services');
+const { Token } = require('../../src/models');
+const setupTestDB = require('../utils/setupTestDB');
+const { userOne, insertUsers } = require('../fixtures/user.fixture');
+
+setupTestDB();
+
+const forgotPassword = (server, email) => request(server).post('/v1/auth/forgot-password').send({ email });
+
+describe('Email routes', () => {
+  describe('POST /v1/auth/forgot-password', () => {
+    let sendMail;
+
+    beforeEach(() => {
+      sendMail = jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
+    });
+
+    // nothing may still be running when the next test clears the database
+    afterEach(() => authController.waitForPendingEmails());
+
+    test('should return 204 with an empty body, send no mail and create no token for an unknown email', async () => {
+      const res = await forgotPassword(app, 'nobody@example.com').expect(httpStatus.NO_CONTENT);
+      await authController.waitForPendingEmails();
+
+      expect(res.body).toEqual({});
+      expect(sendMail).not.toHaveBeenCalled();
+      expect(await Token.countDocuments()).toBe(0);
+    });
+
+    test('should return 204 with an empty body and send the mail for a known email', async () => {
+      await insertUsers([userOne]);
+      const spy = jest.spyOn(emailService, 'sendResetPasswordEmail');
+
+      const res = await forgotPassword(app, userOne.email).expect(httpStatus.NO_CONTENT);
+      await authController.waitForPendingEmails();
+
+      expect(res.body).toEqual({});
+      expect(spy).toHaveBeenCalledWith(userOne.email, expect.any(String));
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      expect(await Token.countDocuments({ user: userOne._id, type: 'resetPassword' })).toBe(1);
+    });
+
+    test('should respond without waiting for the SMTP server', async () => {
+      await insertUsers([userOne]);
+      sendMail.mockReturnValue(new Promise(() => {}));
+
+      await forgotPassword(app, userOne.email).timeout(2000).expect(httpStatus.NO_CONTENT);
+      // this send never settles, so there is nothing to wait for
+      jest.spyOn(authController, 'waitForPendingEmails').mockResolvedValue();
+    });
+
+    test('should return 204 and log the failure without the token if sending the mail fails', async () => {
+      await insertUsers([userOne]);
+      let token;
+      sendMail.mockImplementation(async ({ text }) => {
+        [, token] = text.match(/token=(\S+)/);
+        throw new Error(`550 rejected link token=${token}`);
+      });
+      const logError = jest.spyOn(logger, 'error').mockImplementation(() => {});
+
+      await forgotPassword(app, userOne.email).expect(httpStatus.NO_CONTENT);
+      await authController.waitForPendingEmails();
+
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining('550 rejected'));
+      expect(JSON.stringify(logError.mock.calls)).not.toContain(token);
+    });
+
+    test('should respond before looking the user up', async () => {
+      let finishLookup;
+      const lookup = new Promise((resolve) => {
+        finishLookup = resolve;
+      });
+      const getUserByEmail = jest.spyOn(userService, 'getUserByEmail').mockReturnValue(lookup);
+
+      try {
+        await forgotPassword(app, userOne.email).timeout(2000).expect(httpStatus.NO_CONTENT);
+        expect(getUserByEmail).toHaveBeenCalled();
+      } finally {
+        finishLookup(null);
+      }
+    });
+
+    test.each([
+      ['looking the user up', () => jest.spyOn(userService, 'getUserByEmail')],
+      ['creating the token', () => jest.spyOn(tokenService, 'generateResetPasswordToken')],
+    ])('should return 204 and log without any token if %s fails', async (step, spyOnStep) => {
+      await insertUsers([userOne]);
+      spyOnStep().mockRejectedValue(new Error('database down eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'));
+      const logError = jest.spyOn(logger, 'error').mockImplementation(() => {});
+
+      await forgotPassword(app, userOne.email).expect(httpStatus.NO_CONTENT);
+      await authController.waitForPendingEmails();
+
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining('database down'));
+      expect(JSON.stringify(logError.mock.calls)).not.toContain('eyJ');
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    test('should send the mail to the address stored for the user, not the one typed', async () => {
+      await insertUsers([userOne]);
+
+      await forgotPassword(app, userOne.email.toUpperCase()).expect(httpStatus.NO_CONTENT);
+      await authController.waitForPendingEmails();
+
+      expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: userOne.email }));
+    });
+
+    test('should return 400 if email is missing or invalid', async () => {
+      await request(app).post('/v1/auth/forgot-password').send().expect(httpStatus.BAD_REQUEST);
+      await forgotPassword(app, 'not-an-email').expect(httpStatus.BAD_REQUEST);
+    });
+  });
+});

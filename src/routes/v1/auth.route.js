@@ -3,17 +3,26 @@ const validate = require('../../middlewares/validate');
 const authValidation = require('../../validations/auth.validation');
 const authController = require('../../controllers/auth.controller');
 const auth = require('../../middlewares/auth');
+const config = require('../../config/config');
+const { authLimiter, emailLimiter } = require('../../middlewares/rateLimiter');
 
 const router = express.Router();
 
-router.post('/register', validate(authValidation.register), authController.register);
-router.post('/login', validate(authValidation.login), authController.login);
-router.post('/logout', validate(authValidation.logout), authController.logout);
-router.post('/refresh-tokens', validate(authValidation.refreshTokens), authController.refreshTokens);
-router.post('/forgot-password', validate(authValidation.forgotPassword), authController.forgotPassword);
-router.post('/reset-password', validate(authValidation.resetPassword), authController.resetPassword);
-router.post('/send-verification-email', auth(), authController.sendVerificationEmail);
-router.post('/verify-email', validate(authValidation.verifyEmail), authController.verifyEmail);
+// The limiters are attached to the routes, so that every URL that reaches a route is limited.
+const isProduction = config.env === 'production';
+// limits repeated failed requests
+const limit = isProduction ? [authLimiter] : [];
+// emailLimiter goes first, so that what it rejects does not count against authLimiter
+const emailLimit = isProduction ? [emailLimiter, authLimiter] : [];
+
+router.post('/register', limit, validate(authValidation.register), authController.register);
+router.post('/login', limit, validate(authValidation.login), authController.login);
+router.post('/logout', limit, validate(authValidation.logout), authController.logout);
+router.post('/refresh-tokens', limit, validate(authValidation.refreshTokens), authController.refreshTokens);
+router.post('/forgot-password', emailLimit, validate(authValidation.forgotPassword), authController.forgotPassword);
+router.post('/reset-password', limit, validate(authValidation.resetPassword), authController.resetPassword);
+router.post('/send-verification-email', emailLimit, auth(), authController.sendVerificationEmail);
+router.post('/verify-email', limit, validate(authValidation.verifyEmail), authController.verifyEmail);
 
 module.exports = router;
 
@@ -181,7 +190,7 @@ module.exports = router;
  * /auth/forgot-password:
  *   post:
  *     summary: Forgot password
- *     description: An email will be sent to reset password.
+ *     description: If the email belongs to a user, an email will be sent to reset password. The response is 204 whether or not the email is registered.
  *     tags: [Auth]
  *     requestBody:
  *       required: true
@@ -200,8 +209,8 @@ module.exports = router;
  *     responses:
  *       "204":
  *         description: No content
- *       "404":
- *         $ref: '#/components/responses/NotFound'
+ *       "429":
+ *         description: Too many requests (in production, 5 email requests per 15 minutes per IP)
  */
 
 /**
@@ -261,6 +270,8 @@ module.exports = router;
  *         description: No content
  *       "401":
  *         $ref: '#/components/responses/Unauthorized'
+ *       "429":
+ *         description: Too many requests (in production, 5 email requests per 15 minutes per IP)
  */
 
 /**

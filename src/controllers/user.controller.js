@@ -25,7 +25,17 @@ const getUser = catchAsync(async (req, res) => {
 });
 
 const updateUser = catchAsync(async (req, res) => {
-  const user = await userService.updateUserById(req.params.userId, req.body);
+  const { currentPassword, ...updateBody } = req.body;
+  const isSelf = req.user._id.equals(req.params.userId);
+  let requiredState;
+  if (isSelf && updateBody.password) {
+    if (!currentPassword || !(await req.user.isPasswordMatch(currentPassword))) {
+      throw new ApiError(httpStatus.BAD_REQUEST, 'Current password is missing or incorrect');
+    }
+    // the update must fail if the password that was just checked is no longer the current one
+    requiredState = { email: req.user.email, tokenVersion: req.user.tokenVersion };
+  }
+  const user = await userService.updateUserById(req.params.userId, updateBody, requiredState);
   res.send(user);
 });
 
