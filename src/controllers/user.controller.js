@@ -27,8 +27,14 @@ const getUser = catchAsync(async (req, res) => {
 const updateUser = catchAsync(async (req, res) => {
   const { currentPassword, ...updateBody } = req.body;
   const isSelf = req.user._id.equals(req.params.userId);
+  // compare as the user model stores it, so that sending the unchanged email does not need the password
+  const isEmailChange = updateBody.email && updateBody.email.trim().toLowerCase() !== req.user.email;
+  if (isSelf && !isEmailChange) {
+    // writing it anyway could undo an email change made by another request since req.user was read
+    delete updateBody.email;
+  }
   let requiredState;
-  if (isSelf && updateBody.password) {
+  if (isSelf && (updateBody.password || isEmailChange)) {
     if (!currentPassword || !(await req.user.isPasswordMatch(currentPassword))) {
       throw new ApiError(httpStatus.BAD_REQUEST, 'Current password is missing or incorrect');
     }
