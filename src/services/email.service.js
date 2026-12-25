@@ -12,6 +12,17 @@ if (config.env !== 'test') {
 }
 
 /**
+ * Strip anything shaped like a JWT from a text that is going to be logged
+ * @param {string} text
+ * @returns {string}
+ */
+const redactTokens = (text) =>
+  String(text)
+    // quoted-printable wraps long lines, which would split a token
+    .replace(/=\r?\n/g, '')
+    .replace(/eyJ[\w-]*\.[\w-]+\.[\w-]+/g, '[redacted]');
+
+/**
  * Send an email
  * @param {string} to
  * @param {string} subject
@@ -20,7 +31,14 @@ if (config.env !== 'test') {
  */
 const sendEmail = async (to, subject, text) => {
   const msg = { from: config.email.from, to, subject, text };
-  await transport.sendMail(msg);
+  try {
+    await transport.sendMail(msg);
+  } catch (error) {
+    // an SMTP server can echo the message, with its token, in the error: keep only a redacted message and stack
+    const redacted = new Error(redactTokens(error.message || error));
+    redacted.stack = redactTokens(error.stack || redacted.stack);
+    throw redacted;
+  }
 };
 
 /**
@@ -31,8 +49,8 @@ const sendEmail = async (to, subject, text) => {
  */
 const sendResetPasswordEmail = async (to, token) => {
   const subject = 'Reset password';
-  // replace this url with the link to the reset password page of your front-end app
-  const resetPasswordUrl = `http://link-to-app/reset-password?token=${token}`;
+  // the reset password page of your front-end app
+  const resetPasswordUrl = `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
   const text = `Dear user,
 To reset your password, click on this link: ${resetPasswordUrl}
 If you did not request any password resets, then ignore this email.`;
@@ -47,8 +65,8 @@ If you did not request any password resets, then ignore this email.`;
  */
 const sendVerificationEmail = async (to, token) => {
   const subject = 'Email Verification';
-  // replace this url with the link to the email verification page of your front-end app
-  const verificationEmailUrl = `http://link-to-app/verify-email?token=${token}`;
+  // the email verification page of your front-end app
+  const verificationEmailUrl = `${config.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
   const text = `Dear user,
 To verify your email, click on this link: ${verificationEmailUrl}
 If you did not create an account, then ignore this email.`;
@@ -57,6 +75,7 @@ If you did not create an account, then ignore this email.`;
 
 module.exports = {
   transport,
+  redactTokens,
   sendEmail,
   sendResetPasswordEmail,
   sendVerificationEmail,

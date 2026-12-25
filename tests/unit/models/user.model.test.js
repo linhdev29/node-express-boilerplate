@@ -37,6 +37,11 @@ describe('User model', () => {
       await expect(new User(newUser).validate()).rejects.toThrow();
     });
 
+    test('should not trim the password', () => {
+      newUser.password = ' password1 ';
+      expect(new User(newUser).password).toBe(' password1 ');
+    });
+
     test('should throw a validation error if role is unknown', async () => {
       newUser.role = 'invalid';
       await expect(new User(newUser).validate()).rejects.toThrow();

@@ -3,10 +3,12 @@ const config = require('./config');
 const logger = require('./logger');
 
 morgan.token('message', (req, res) => res.locals.errorMessage || '');
+// the query string is left out, because reset password and verify email links carry their token in it
+morgan.token('path', (req) => (req.originalUrl || req.url).split('?')[0]);
 
 const getIpFormat = () => (config.env === 'production' ? ':remote-addr - ' : '');
-const successResponseFormat = `${getIpFormat()}:method :url :status - :response-time ms`;
-const errorResponseFormat = `${getIpFormat()}:method :url :status - :response-time ms - message: :message`;
+const successResponseFormat = `${getIpFormat()}:method :path :status - :response-time ms`;
+const errorResponseFormat = `${getIpFormat()}:method :path :status - :response-time ms - message: :message`;
 
 const successHandler = morgan(successResponseFormat, {
   skip: (req, res) => res.statusCode >= 400,

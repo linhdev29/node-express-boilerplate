@@ -142,6 +142,50 @@ describe('User routes', () => {
     });
   });
 
+  describe('duplicate keys that the email check did not catch', () => {
+    const emailTaken = { statusCode: httpStatus.BAD_REQUEST, message: 'Email already taken' };
+
+    beforeEach(async () => {
+      await User.init(); // the unique index must exist
+      // as if the other request had not saved yet when the check ran
+      jest.spyOn(User, 'isEmailTaken').mockResolvedValue(false);
+    });
+
+    test('should create one user and return 400 for the other if they are created concurrently', async () => {
+      const register = () =>
+        request(app)
+          .post('/v1/auth/register')
+          .send({ name: 'New User', email: 'new.user@example.com', password: 'password1' });
+
+      const responses = await Promise.all([register(), register()]);
+
+      expect(responses.map((res) => res.status).sort()).toEqual([httpStatus.CREATED, httpStatus.BAD_REQUEST]);
+      const { body } = responses.find((res) => res.status === httpStatus.BAD_REQUEST);
+      expect(body).toEqual({ code: httpStatus.BAD_REQUEST, message: 'Email already taken' });
+      expect(await User.countDocuments()).toBe(1);
+    });
+
+    test('should reject an email change with 400 and keep the user and their tokens', async () => {
+      await insertUsers([userOne, userTwo]);
+      await tokenService.generateVerifyEmailToken({ id: userOne._id });
+
+      await expect(userService.updateUserById(userOne._id, { email: userTwo.email })).rejects.toMatchObject(emailTaken);
+
+      expect((await User.findById(userOne._id)).email).toBe(userOne.email);
+      expect(await Token.countDocuments()).toBe(1);
+    });
+
+    test('should not report another duplicate key as a taken email', async () => {
+      await insertUsers([userOne]);
+      const body = { _id: userOne._id, name: 'New User', email: 'new.user@example.com', password: 'password1' };
+      await expect(userService.createUser(body)).rejects.toMatchObject({ code: 11000, keyPattern: { _id: 1 } });
+
+      const error = Object.assign(new Error('E11000'), { code: 11000, keyPattern: { phone: 1 } });
+      jest.spyOn(User.prototype, 'save').mockRejectedValueOnce(error);
+      await expect(userService.updateUserById(userOne._id, { name: 'New Name' })).rejects.toBe(error);
+    });
+  });
+
   describe('GET /v1/users', () => {
     test('should return 200 and apply the default query options', async () => {
       await insertUsers([userOne, userTwo, admin]);
@@ -330,6 +374,16 @@ describe('User routes', () => {
       expect(res.body.results[1].id).toBe(userTwo._id.toHexString());
     });
 
+    test('should accept a limit of 100 and return 400 above it', async () => {
+      await insertUsers([admin]);
+      const getUsers = (limit) =>
+        request(app).get('/v1/users').set('Authorization', `Bearer ${adminAccessToken}`).query({ limit });
+
+      const res = await getUsers(100).expect(httpStatus.OK);
+      expect(res.body.limit).toBe(100);
+      await getUsers(101).expect(httpStatus.BAD_REQUEST);
+    });
+
     test('should return the correct page if page and limit params are specified', async () => {
       await insertUsers([userOne, userTwo, admin]);
 
@@ -431,6 +485,21 @@ describe('User routes', () => {
 
       const dbUser = await User.findById(userOne._id);
       expect(dbUser).toBeNull();
+    });
+
+    test('should delete all tokens of the user and nobody else', async () => {
+      await insertUsers([userOne, userTwo]);
+      await tokenService.generateAuthTokens({ id: userOne._id });
+      await tokenService.generateResetPasswordToken(userOne.email);
+      await tokenService.generateVerifyEmailToken({ id: userOne._id });
+      await tokenService.generateAuthTokens({ id: userTwo._id });
+
+      await request(app)
+        .delete(`/v1/users/${userOne._id}`)
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .expect(httpStatus.NO_CONTENT);
+
+      expect((await Token.find()).map((token) => token.user)).toEqual([userTwo._id]);
     });
 
     test('should return 401 error if access token is missing', async () => {

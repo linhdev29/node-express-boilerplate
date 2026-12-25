@@ -15,6 +15,9 @@ const ApiError = require('./utils/ApiError');
 
 const app = express();
 
+// which proxies may set the client IP through X-Forwarded-For
+app.set('trust proxy', config.trustProxy);
+
 if (config.env !== 'test') {
   app.use(morgan.successHandler);
   app.use(morgan.errorHandler);
@@ -22,6 +25,11 @@ if (config.env !== 'test') {
 
 // set security HTTP headers
 app.use(helmet());
+
+// enable cors, before the body parsers so that browsers can read their errors
+const corsOptions = { origin: config.corsOrigin };
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // parse json request body
 app.use(express.json());
@@ -35,10 +43,6 @@ app.use(mongoSanitize());
 
 // gzip compression
 app.use(compression());
-
-// enable cors
-app.use(cors());
-app.options('*', cors());
 
 // jwt authentication
 app.use(passport.initialize());

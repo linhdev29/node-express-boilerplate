@@ -7,12 +7,47 @@ const { emailService, tokenService, userService } = require('../../src/services'
 const { Token } = require('../../src/models');
 const setupTestDB = require('../utils/setupTestDB');
 const { userOne, insertUsers } = require('../fixtures/user.fixture');
+const { userOneAccessToken } = require('../fixtures/token.fixture');
+const config = require('../../src/config/config');
 
 setupTestDB();
 
 const forgotPassword = (server, email) => request(server).post('/v1/auth/forgot-password').send({ email });
 
 describe('Email routes', () => {
+  describe('POST /v1/auth/send-verification-email', () => {
+    afterEach(() => {
+      config.env = 'test';
+    });
+
+    test('should not log the token if the SMTP server echoes the message in its error', async () => {
+      await insertUsers([userOne]);
+      let token;
+      jest.spyOn(emailService.transport, 'sendMail').mockImplementation(async ({ text }) => {
+        [, token] = text.match(/token=(\S+)/);
+        const error = new Error(`554 rejected: ${text}`);
+        error.response = `554 ${text}`;
+        // the way a quoted-printable message is wrapped
+        error.command = `token=3D${token.slice(0, 50)}=\r\n${token.slice(50)}`;
+        throw error;
+      });
+      const logError = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      config.env = 'production';
+
+      await request(app)
+        .post('/v1/auth/send-verification-email')
+        .set('Authorization', `Bearer ${userOneAccessToken}`)
+        .expect(httpStatus.INTERNAL_SERVER_ERROR);
+
+      expect(logError).toHaveBeenCalledTimes(1);
+      const [[error]] = logError.mock.calls;
+      const logged = [error.message, error.stack, JSON.stringify(error)].join('\n');
+      expect(logged).toContain('554 rejected');
+      expect(logged).not.toContain(token.slice(0, 50));
+      expect(logged).not.toContain(token.slice(-40));
+    });
+  });
+
   describe('POST /v1/auth/forgot-password', () => {
     let sendMail;
 
