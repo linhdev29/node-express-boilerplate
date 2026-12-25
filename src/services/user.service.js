@@ -1,6 +1,8 @@
 const httpStatus = require('http-status');
-const { User } = require('../models');
+const mongoose = require('mongoose');
+const { User, Token } = require('../models');
 const ApiError = require('../utils/ApiError');
+const { tokenTypes } = require('../config/tokens');
 
 /**
  * Create a user
@@ -47,22 +49,70 @@ const getUserByEmail = async (email) => {
 };
 
 /**
- * Update user by id
+ * Update user by id. Changing the password or the email also revokes the tokens that this makes unsafe
  * @param {ObjectId} userId
  * @param {Object} updateBody
+ * @param {Object} [requiredState] - Only update if the user still has this email and tokenVersion when saving
+ * @param {string} requiredState.email
+ * @param {number} requiredState.tokenVersion
  * @returns {Promise<User>}
  */
-const updateUserById = async (userId, updateBody) => {
+const updateUserById = async (userId, updateBody, requiredState) => {
   const user = await getUserById(userId);
   if (!user) {
     throw new ApiError(httpStatus.NOT_FOUND, 'User not found');
+  }
+  if (requiredState) {
+    if (user.email !== requiredState.email || user.tokenVersion !== requiredState.tokenVersion) {
+      throw new ApiError(httpStatus.CONFLICT, 'User has changed');
+    }
+    // the save itself is always conditional on tokenVersion, see the user model
+    user.$where = { email: requiredState.email };
   }
   if (updateBody.email && (await User.isEmailTaken(updateBody.email, userId))) {
     throw new ApiError(httpStatus.BAD_REQUEST, 'Email already taken');
   }
   Object.assign(user, updateBody);
-  await user.save();
+  const isPasswordChanged = user.isModified('password');
+  const isEmailChanged = user.isModified('email');
+  if (isEmailChanged) {
+    user.isEmailVerified = false;
+    // write it even if it was already false: the old email may have been verified since the user was read
+    user.markModified('isEmailVerified');
+  }
+  try {
+    await user.save();
+  } catch (error) {
+    if (error instanceof mongoose.Error.DocumentNotFoundError) {
+      // the user was changed or deleted since it was read: start over from the current state
+      return updateUserById(userId, updateBody, requiredState);
+    }
+    throw error;
+  }
+
+  const revokedTypes = [];
+  if (isPasswordChanged) {
+    revokedTypes.push(tokenTypes.REFRESH, tokenTypes.RESET_PASSWORD);
+  }
+  if (isEmailChanged) {
+    // these were mailed to the old address
+    revokedTypes.push(tokenTypes.VERIFY_EMAIL, tokenTypes.RESET_PASSWORD);
+  }
+  if (revokedTypes.length) {
+    await Token.deleteMany({ user: user._id, type: { $in: revokedTypes } });
+  }
   return user;
+};
+
+/**
+ * Mark an email as verified, unless the user has changed it in the meantime
+ * @param {ObjectId} userId
+ * @param {string} email
+ * @returns {Promise<boolean>} Whether the user still has this email
+ */
+const markEmailVerified = async (userId, email) => {
+  const result = await User.updateOne({ _id: userId, email }, { isEmailVerified: true });
+  return result.n === 1;
 };
 
 /**
@@ -85,5 +135,6 @@ module.exports = {
   getUserById,
   getUserByEmail,
   updateUserById,
+  markEmailVerified,
   deleteUserById,
 };

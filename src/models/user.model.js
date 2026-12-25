@@ -44,6 +44,12 @@ const userSchema = mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // incremented on every password change; refresh and reset password tokens issued for an older version are rejected
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      private: true, // used by the toJSON plugin
+    },
   },
   {
     timestamps: true,
@@ -77,6 +83,14 @@ userSchema.methods.isPasswordMatch = async function (password) {
 
 userSchema.pre('save', async function (next) {
   const user = this;
+  if (!user.isNew) {
+    // fail with DocumentNotFoundError if the password was changed since this document was read,
+    // so that concurrent saves cannot lose an increment (users created before this field may lack it)
+    user.$where = { ...user.$where, tokenVersion: user.tokenVersion || { $in: [0, null] } };
+    if (user.isModified('password')) {
+      user.tokenVersion += 1;
+    }
+  }
   if (user.isModified('password')) {
     user.password = await bcrypt.hash(user.password, 8);
   }

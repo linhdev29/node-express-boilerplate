@@ -34,9 +34,10 @@ const updateUser = {
     .keys({
       email: Joi.string().email(),
       password: Joi.string().custom(password),
+      currentPassword: Joi.string(),
       name: Joi.string(),
     })
-    .min(1),
+    .or('email', 'password', 'name'),
 };
 
 const deleteUser = {

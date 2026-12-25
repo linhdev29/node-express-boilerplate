@@ -3,8 +3,11 @@ const auth = require('../../middlewares/auth');
 const validate = require('../../middlewares/validate');
 const userValidation = require('../../validations/user.validation');
 const userController = require('../../controllers/user.controller');
+const config = require('../../config/config');
+const { currentPasswordLimiter } = require('../../middlewares/rateLimiter');
 
 const router = express.Router();
+const passwordLimit = config.env === 'production' ? [currentPasswordLimiter] : [];
 
 router
   .route('/')
@@ -14,7 +17,7 @@ router
 router
   .route('/:userId')
   .get(auth('getUsers'), validate(userValidation.getUser), userController.getUser)
-  .patch(auth('manageUsers'), validate(userValidation.updateUser), userController.updateUser)
+  .patch(auth('manageUsers'), passwordLimit, validate(userValidation.updateUser), userController.updateUser)
   .delete(auth('manageUsers'), validate(userValidation.deleteUser), userController.deleteUser);
 
 module.exports = router;
@@ -178,7 +181,10 @@ module.exports = router;
  *
  *   patch:
  *     summary: Update a user
- *     description: Logged in users can only update their own information. Only admins can update other users.
+ *     description: >
+ *       Logged in users can only update their own information. Only admins can update other users.
+ *       Changing the password revokes all refresh tokens of the user.
+ *       Changing the email sets isEmailVerified to false.
  *     tags: [Users]
  *     security:
  *       - bearerAuth: []
@@ -207,10 +213,15 @@ module.exports = router;
  *                 format: password
  *                 minLength: 8
  *                 description: At least one number and one letter
+ *               currentPassword:
+ *                 type: string
+ *                 format: password
+ *                 description: Required when changing your own password
  *             example:
  *               name: fake name
  *               email: fake@example.com
- *               password: password1
+ *               password: password2
+ *               currentPassword: password1
  *     responses:
  *       "200":
  *         description: OK
@@ -219,13 +230,25 @@ module.exports = router;
  *             schema:
  *                $ref: '#/components/schemas/User'
  *       "400":
- *         $ref: '#/components/responses/DuplicateEmail'
+ *         description: Invalid input, email already taken, or current password missing or incorrect
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  *       "401":
  *         $ref: '#/components/responses/Unauthorized'
  *       "403":
  *         $ref: '#/components/responses/Forbidden'
  *       "404":
  *         $ref: '#/components/responses/NotFound'
+ *       "409":
+ *         description: The email or password was changed by another request at the same time
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       "429":
+ *         description: Too many failed requests with currentPassword (in production, 10 per 15 minutes per user)
  *
  *   delete:
  *     summary: Delete a user
