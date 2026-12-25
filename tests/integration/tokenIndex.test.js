@@ -1,5 +1,5 @@
-const setupTestDB = require('../utils/setupTestDB');
-const { Token } = require('../../src/models');
+import setupTestDB from '../utils/setupTestDB.js';
+import { Token } from '../../src/models/index.js';
 
 setupTestDB();
 

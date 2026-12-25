@@ -1,10 +1,10 @@
-const request = require('supertest');
-const httpStatus = require('http-status');
-const app = require('../../src/app');
-const setupTestDB = require('../utils/setupTestDB');
-const { User } = require('../../src/models');
-const { userOne, admin, insertUsers } = require('../fixtures/user.fixture');
-const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
+import request from 'supertest';
+import httpStatus from 'http-status';
+import app from '../../src/app.js';
+import setupTestDB from '../utils/setupTestDB.js';
+import { User } from '../../src/models/index.js';
+import { userOne, admin, insertUsers } from '../fixtures/user.fixture.js';
+import { userOneAccessToken, adminAccessToken } from '../fixtures/token.fixture.js';
 
 setupTestDB();
 

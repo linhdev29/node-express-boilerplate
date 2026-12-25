@@ -1,12 +1,13 @@
-const request = require('supertest');
+import { jest } from '@jest/globals';
+import request from 'supertest';
 
 const original = process.env.CORS_ORIGIN;
 
-const loadApp = (corsOrigin) => {
+const loadApp = async (corsOrigin) => {
   jest.resetModules();
   process.env.CORS_ORIGIN = corsOrigin;
-  // eslint-disable-next-line global-require
-  return require('../../src/app');
+  const { default: app } = await import('../../src/app.js');
+  return app;
 };
 
 const get = (app, origin) => request(app).get('/v1/nothing').set('Origin', origin);
@@ -19,7 +20,7 @@ describe('CORS', () => {
   });
 
   test('should allow every origin by default', async () => {
-    const app = loadApp('');
+    const app = await loadApp('');
 
     expect((await get(app, 'https://other.example.com')).headers['access-control-allow-origin']).toBe('*');
     expect((await preflight(app, 'https://other.example.com')).headers['access-control-allow-origin']).toBe('*');
@@ -29,7 +30,7 @@ describe('CORS', () => {
     ['malformed', '{', 400],
     ['too large', JSON.stringify({ name: 'a'.repeat(200 * 1024) }), 413],
   ])('should send the headers when the body is %s', async (name, body, status) => {
-    const app = loadApp('https://a.example.com');
+    const app = await loadApp('https://a.example.com');
 
     const res = await request(app)
       .post('/v1/auth/login')
@@ -45,7 +46,7 @@ describe('CORS', () => {
     ['requests', get],
     ['preflight requests', preflight],
   ])('should echo only listed origins on %s', async (name, send) => {
-    const app = loadApp('https://a.example.com,https://b.example.com');
+    const app = await loadApp('https://a.example.com,https://b.example.com');
 
     const listed = await send(app, 'https://b.example.com');
     const unlisted = await send(app, 'https://other.example.com');

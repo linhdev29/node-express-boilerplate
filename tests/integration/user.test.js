@@ -1,13 +1,14 @@
-const request = require('supertest');
-const faker = require('faker');
-const httpStatus = require('http-status');
-const app = require('../../src/app');
-const setupTestDB = require('../utils/setupTestDB');
-const { User, Token } = require('../../src/models');
-const { tokenService, userService } = require('../../src/services');
-const { tokenTypes } = require('../../src/config/tokens');
-const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
-const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
+import { jest } from '@jest/globals';
+import request from 'supertest';
+import faker from 'faker';
+import httpStatus from 'http-status';
+import app from '../../src/app.js';
+import setupTestDB from '../utils/setupTestDB.js';
+import { User, Token } from '../../src/models/index.js';
+import { tokenService, userService } from '../../src/services/index.js';
+import tokenTypes from '../../src/config/tokens.js';
+import { userOne, userTwo, admin, insertUsers } from '../fixtures/user.fixture.js';
+import { userOneAccessToken, adminAccessToken } from '../fixtures/token.fixture.js';
 
 setupTestDB();
 

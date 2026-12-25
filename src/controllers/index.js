@@ -1,2 +1,2 @@
-module.exports.authController = require('./auth.controller');
-module.exports.userController = require('./user.controller');
+export { default as authController } from './auth.controller.js';
+export { default as userController } from './user.controller.js';

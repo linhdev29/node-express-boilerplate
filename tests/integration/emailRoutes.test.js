@@ -1,14 +1,15 @@
-const request = require('supertest');
-const httpStatus = require('http-status');
-const app = require('../../src/app');
-const authController = require('../../src/controllers/auth.controller');
-const logger = require('../../src/config/logger');
-const { emailService, tokenService, userService } = require('../../src/services');
-const { Token } = require('../../src/models');
-const setupTestDB = require('../utils/setupTestDB');
-const { userOne, insertUsers } = require('../fixtures/user.fixture');
-const { userOneAccessToken } = require('../fixtures/token.fixture');
-const config = require('../../src/config/config');
+import { jest } from '@jest/globals';
+import request from 'supertest';
+import httpStatus from 'http-status';
+import app from '../../src/app.js';
+import authController from '../../src/controllers/auth.controller.js';
+import logger from '../../src/config/logger.js';
+import { emailService, tokenService, userService } from '../../src/services/index.js';
+import { Token } from '../../src/models/index.js';
+import setupTestDB from '../utils/setupTestDB.js';
+import { userOne, insertUsers } from '../fixtures/user.fixture.js';
+import { userOneAccessToken } from '../fixtures/token.fixture.js';
+import config from '../../src/config/config.js';
 
 setupTestDB();
 

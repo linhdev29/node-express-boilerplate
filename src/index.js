@@ -1,8 +1,8 @@
-const mongoose = require('mongoose');
-const app = require('./app');
-const config = require('./config/config');
-const logger = require('./config/logger');
-const authController = require('./controllers/auth.controller');
+import mongoose from 'mongoose';
+import app from './app.js';
+import config from './config/config.js';
+import logger from './config/logger.js';
+import authController from './controllers/auth.controller.js';
 
 // the process manager must wait longer than this before killing, see kill_timeout in ecosystem.config.json
 const SHUTDOWN_TIMEOUT_MS = 10000;

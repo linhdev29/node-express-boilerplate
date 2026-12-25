@@ -1,12 +1,12 @@
-const request = require('supertest');
-const httpStatus = require('http-status');
-const moment = require('moment');
-const config = require('../../src/config/config');
-const tokenService = require('../../src/services/token.service');
-const { tokenTypes } = require('../../src/config/tokens');
-const setupProductionApp = require('../utils/setupProductionApp');
-const { userOne, userTwo, admin, insertUsers } = require('../fixtures/user.fixture');
-const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
+import request from 'supertest';
+import httpStatus from 'http-status';
+import moment from 'moment';
+import config from '../../src/config/config.js';
+import tokenService from '../../src/services/token.service.js';
+import tokenTypes from '../../src/config/tokens.js';
+import setupProductionApp from '../utils/setupProductionApp.js';
+import { userOne, userTwo, admin, insertUsers } from '../fixtures/user.fixture.js';
+import { userOneAccessToken, adminAccessToken } from '../fixtures/token.fixture.js';
 
 const production = setupProductionApp();
 

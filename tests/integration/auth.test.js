@@ -1,21 +1,23 @@
-const crypto = require('crypto');
-const request = require('supertest');
-const faker = require('faker');
-const httpStatus = require('http-status');
-const httpMocks = require('node-mocks-http');
-const moment = require('moment');
-const bcrypt = require('bcryptjs');
-const app = require('../../src/app');
-const config = require('../../src/config/config');
-const auth = require('../../src/middlewares/auth');
-const { tokenService, emailService, userService } = require('../../src/services');
-const ApiError = require('../../src/utils/ApiError');
-const setupTestDB = require('../utils/setupTestDB');
-const { User, Token } = require('../../src/models');
-const { roleRights } = require('../../src/config/roles');
-const { tokenTypes } = require('../../src/config/tokens');
-const { userOne, admin, insertUsers } = require('../fixtures/user.fixture');
-const { userOneAccessToken, adminAccessToken } = require('../fixtures/token.fixture');
+import { jest } from '@jest/globals';
+import crypto from 'crypto';
+import request from 'supertest';
+import faker from 'faker';
+import httpStatus from 'http-status';
+import httpMocks from 'node-mocks-http';
+import moment from 'moment';
+import bcrypt from 'bcryptjs';
+import app from '../../src/app.js';
+import config from '../../src/config/config.js';
+import auth from '../../src/middlewares/auth.js';
+import authController from '../../src/controllers/auth.controller.js';
+import { tokenService, emailService, userService } from '../../src/services/index.js';
+import ApiError from '../../src/utils/ApiError.js';
+import setupTestDB from '../utils/setupTestDB.js';
+import { User, Token } from '../../src/models/index.js';
+import { roleRights } from '../../src/config/roles.js';
+import tokenTypes from '../../src/config/tokens.js';
+import { userOne, admin, insertUsers } from '../fixtures/user.fixture.js';
+import { userOneAccessToken, adminAccessToken } from '../fixtures/token.fixture.js';
 
 setupTestDB();
 
@@ -370,8 +372,6 @@ describe('Auth routes', () => {
     });
 
     // the mail is prepared after the response
-    // eslint-disable-next-line global-require
-    const authController = require('../../src/controllers/auth.controller');
     afterEach(() => authController.waitForPendingEmails());
 
     test('should return 204 and send reset password email to the user', async () => {

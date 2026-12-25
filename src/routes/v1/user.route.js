@@ -1,10 +1,10 @@
-const express = require('express');
-const auth = require('../../middlewares/auth');
-const validate = require('../../middlewares/validate');
-const userValidation = require('../../validations/user.validation');
-const userController = require('../../controllers/user.controller');
-const config = require('../../config/config');
-const { currentPasswordLimiter } = require('../../middlewares/rateLimiter');
+import express from 'express';
+import auth from '../../middlewares/auth.js';
+import validate from '../../middlewares/validate.js';
+import userValidation from '../../validations/user.validation.js';
+import userController from '../../controllers/user.controller.js';
+import config from '../../config/config.js';
+import { currentPasswordLimiter } from '../../middlewares/rateLimiter.js';
 
 const router = express.Router();
 const passwordLimit = config.env === 'production' ? [currentPasswordLimiter] : [];
@@ -20,7 +20,7 @@ router
   .patch(auth('manageUsers'), passwordLimit, validate(userValidation.updateUser), userController.updateUser)
   .delete(auth('manageUsers'), validate(userValidation.deleteUser), userController.deleteUser);
 
-module.exports = router;
+export default router;
 
 /**
  * @swagger

@@ -1,8 +1,8 @@
-const httpStatus = require('http-status');
-const mongoose = require('mongoose');
-const { User, Token } = require('../models');
-const ApiError = require('../utils/ApiError');
-const { tokenTypes } = require('../config/tokens');
+import httpStatus from 'http-status';
+import mongoose from 'mongoose';
+import { User, Token } from '../models/index.js';
+import ApiError from '../utils/ApiError.js';
+import tokenTypes from '../config/tokens.js';
 
 /**
  * Convert the duplicate key error of the unique email index, which concurrent requests can still hit after the
@@ -147,7 +147,7 @@ const deleteUserById = async (userId) => {
   return user;
 };
 
-module.exports = {
+export default {
   createUser,
   queryUsers,
   getUserById,

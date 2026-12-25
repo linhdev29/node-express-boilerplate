@@ -1,14 +1,15 @@
+import { jest } from '@jest/globals';
+
 const original = process.env.APP_URL;
 
 describe('Email links', () => {
   let emailService;
   let sendMail;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.resetModules();
     process.env.APP_URL = 'https://example.com/base/';
-    // eslint-disable-next-line global-require
-    emailService = require('../../../src/services/email.service');
+    ({ default: emailService } = await import('../../../src/services/email.service.js'));
     sendMail = jest.spyOn(emailService.transport, 'sendMail').mockResolvedValue();
   });
 

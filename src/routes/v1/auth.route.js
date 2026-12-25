@@ -1,10 +1,10 @@
-const express = require('express');
-const validate = require('../../middlewares/validate');
-const authValidation = require('../../validations/auth.validation');
-const authController = require('../../controllers/auth.controller');
-const auth = require('../../middlewares/auth');
-const config = require('../../config/config');
-const { authLimiter, emailLimiter } = require('../../middlewares/rateLimiter');
+import express from 'express';
+import validate from '../../middlewares/validate.js';
+import authValidation from '../../validations/auth.validation.js';
+import authController from '../../controllers/auth.controller.js';
+import auth from '../../middlewares/auth.js';
+import config from '../../config/config.js';
+import { authLimiter, emailLimiter } from '../../middlewares/rateLimiter.js';
 
 const router = express.Router();
 
@@ -24,7 +24,7 @@ router.post('/reset-password', limit, validate(authValidation.resetPassword), au
 router.post('/send-verification-email', emailLimit, auth(), authController.sendVerificationEmail);
 router.post('/verify-email', limit, validate(authValidation.verifyEmail), authController.verifyEmail);
 
-module.exports = router;
+export default router;
 
 /**
  * @swagger

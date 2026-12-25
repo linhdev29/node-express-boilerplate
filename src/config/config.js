@@ -1,9 +1,9 @@
-const dotenv = require('dotenv');
-const path = require('path');
-const Joi = require('joi');
-const net = require('net');
+import dotenv from 'dotenv';
+import { fileURLToPath } from 'url';
+import Joi from 'joi';
+import net from 'net';
 
-dotenv.config({ path: path.join(__dirname, '../../.env') });
+dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
 
 const MAX_PROXY_HOPS = 10;
 
@@ -105,7 +105,7 @@ if (error) {
   throw new Error(`Config validation error: ${error.message}`);
 }
 
-module.exports = {
+export default {
   env: envVars.NODE_ENV,
   port: envVars.PORT,
   trustProxy: envVars.TRUST_PROXY,

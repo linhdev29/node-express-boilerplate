@@ -1,4 +1,5 @@
-const setupTestDB = require('./setupTestDB');
+import { jest } from '@jest/globals';
+import setupTestDB from './setupTestDB.js';
 
 /**
  * Give each test a fresh app in production mode, with its own limiter counters and mongoose instance.
@@ -12,22 +13,21 @@ const setupProductionApp = () => {
 
   beforeEach(async () => {
     jest.resetModules();
-    /* eslint-disable global-require */
     // Plain functions, so that nothing can reach a real SMTP server.
-    jest.spyOn(require('nodemailer'), 'createTransport').mockReturnValue({
+    const { default: nodemailer } = await import('nodemailer');
+    jest.spyOn(nodemailer, 'createTransport').mockReturnValue({
       verify: () => Promise.resolve(),
       sendMail: () => Promise.resolve(),
     });
-    const config = require('../../src/config/config');
+    const { default: config } = await import('../../src/config/config.js');
     config.env = 'production';
-    production.logger = require('../../src/config/logger');
+    ({ default: production.logger } = await import('../../src/config/logger.js'));
     production.logger.silent = true;
-    production.app = require('../../src/app');
-    production.authController = require('../../src/controllers/auth.controller');
-    production.userService = require('../../src/services/user.service');
-    production.emailService = require('../../src/services/email.service');
-    mongoose = require('mongoose');
-    /* eslint-enable global-require */
+    ({ default: production.app } = await import('../../src/app.js'));
+    ({ default: production.authController } = await import('../../src/controllers/auth.controller.js'));
+    ({ default: production.userService } = await import('../../src/services/user.service.js'));
+    ({ default: production.emailService } = await import('../../src/services/email.service.js'));
+    ({ default: mongoose } = await import('mongoose'));
     await mongoose.connect(config.mongoose.url, config.mongoose.options);
   });
 
@@ -39,4 +39,4 @@ const setupProductionApp = () => {
   return production;
 };
 
-module.exports = setupProductionApp;
+export default setupProductionApp;
