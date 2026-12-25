@@ -16,7 +16,8 @@ export default [
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      globals: { ...globals.node, ...globals.jest },
+      // require, __dirname and the jest object do not exist in ES modules
+      globals: { ...globals.nodeBuiltin, jest: 'off' },
     },
     settings: {
       'import/resolver': { node: { extensions: ['.mjs', '.js', '.json'] } },
@@ -30,6 +31,7 @@ export default [
       eqeqeq: ['error', 'always', { null: 'ignore' }],
       'guard-for-in': 'error',
       'no-await-in-loop': 'error',
+      'no-bitwise': 'error',
       'no-caller': 'error',
       'no-console': 'error',
       'no-eval': 'error',
