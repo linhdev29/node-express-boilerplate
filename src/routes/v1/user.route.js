@@ -216,7 +216,7 @@ module.exports = router;
  *               currentPassword:
  *                 type: string
  *                 format: password
- *                 description: Required when changing your own password
+ *                 description: Required when changing your own password or email
  *             example:
  *               name: fake name
  *               email: fake@example.com

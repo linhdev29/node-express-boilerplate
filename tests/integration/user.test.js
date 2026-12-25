@@ -573,13 +573,15 @@ describe('User routes', () => {
 
     test('should return 400 if email is already taken', async () => {
       await insertUsers([userOne, userTwo]);
-      const updateBody = { email: userTwo.email };
+      const updateBody = { email: userTwo.email, currentPassword: userOne.password };
 
-      await request(app)
+      const res = await request(app)
         .patch(`/v1/users/${userOne._id}`)
         .set('Authorization', `Bearer ${userOneAccessToken}`)
         .send(updateBody)
         .expect(httpStatus.BAD_REQUEST);
+
+      expect(res.body.message).toBe('Email already taken');
     });
 
     test('should not return 400 if email is my email', async () => {
@@ -766,12 +768,11 @@ describe('User routes', () => {
     });
 
     describe('changing email', () => {
-      const patchEmail = (email) =>
+      const patchEmail = (email, extra) =>
         request(app)
           .patch(`/v1/users/${userOne._id}`)
           .set('Authorization', `Bearer ${userOneAccessToken}`)
-          .send({ email })
-          .expect(httpStatus.OK);
+          .send({ email, ...extra });
 
       beforeEach(async () => {
         await insertUsers([{ ...userOne, isEmailVerified: true }]);
@@ -780,8 +781,41 @@ describe('User routes', () => {
         await tokenService.generateVerifyEmailToken({ id: userOne._id });
       });
 
+      test.each([
+        ['missing', {}],
+        ['wrong', { currentPassword: 'wrongPassword1' }],
+      ])('should return 400 and change nothing if currentPassword is %s', async (_, extra) => {
+        await patchEmail('new.address@example.com', extra).expect(httpStatus.BAD_REQUEST);
+
+        const dbUser = await User.findById(userOne._id);
+        expect(dbUser).toMatchObject({ email: userOne.email, isEmailVerified: true });
+        expect(await Token.countDocuments({ user: userOne._id })).toBe(3);
+      });
+
+      test('should return 409 if the password changes after currentPassword was checked', async () => {
+        const { updateUserById } = userService;
+        jest.spyOn(userService, 'updateUserById').mockImplementationOnce(async (...args) => {
+          await updateUserById(userOne._id, { password: 'resetPassword1' });
+          return updateUserById(...args);
+        });
+
+        await patchEmail('new.address@example.com', { currentPassword: userOne.password }).expect(httpStatus.CONFLICT);
+
+        expect((await User.findById(userOne._id)).email).toBe(userOne.email);
+      });
+
+      test('should not require currentPassword from an admin changing the email of another user', async () => {
+        await insertUsers([admin]);
+
+        await request(app)
+          .patch(`/v1/users/${userOne._id}`)
+          .set('Authorization', `Bearer ${adminAccessToken}`)
+          .send({ email: 'new.address@example.com' })
+          .expect(httpStatus.OK);
+      });
+
       test('should reset isEmailVerified and delete the tokens mailed to the old address', async () => {
-        const res = await patchEmail('new.address@example.com');
+        const res = await patchEmail('new.address@example.com', { currentPassword: userOne.password }).expect(httpStatus.OK);
 
         expect(res.body.isEmailVerified).toBe(false);
         const dbUser = await User.findById(userOne._id);
@@ -791,7 +825,7 @@ describe('User routes', () => {
       });
 
       test('should change nothing if the same email is sent in another case', async () => {
-        const res = await patchEmail(userOne.email.toUpperCase());
+        const res = await patchEmail(userOne.email.toUpperCase()).expect(httpStatus.OK);
 
         expect(res.body).toMatchObject({ email: userOne.email, isEmailVerified: true });
         expect(await Token.countDocuments({ user: userOne._id })).toBe(3);
