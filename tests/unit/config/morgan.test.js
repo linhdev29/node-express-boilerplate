@@ -1,7 +1,8 @@
-const express = require('express');
-const request = require('supertest');
-const morgan = require('../../../src/config/morgan');
-const logger = require('../../../src/config/logger');
+import { jest } from '@jest/globals';
+import express from 'express';
+import request from 'supertest';
+import morgan from '../../../src/config/morgan.js';
+import logger from '../../../src/config/logger.js';
 
 describe('Access log', () => {
   test.each([

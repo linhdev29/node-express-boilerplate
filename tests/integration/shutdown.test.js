@@ -1,16 +1,16 @@
-// eslint-disable-next-line security/detect-child-process
-const { spawn } = require('child_process');
-const http = require('http');
-const net = require('net');
-const path = require('path');
-const httpStatus = require('http-status');
-const setupTestDB = require('../utils/setupTestDB');
-const { userOne, insertUsers } = require('../fixtures/user.fixture');
+import { jest } from '@jest/globals';
+import { spawn } from 'child_process';
+import http from 'http';
+import net from 'net';
+import { fileURLToPath } from 'url';
+import httpStatus from 'http-status';
+import setupTestDB from '../utils/setupTestDB.js';
+import { userOne, insertUsers } from '../fixtures/user.fixture.js';
 
 setupTestDB();
 jest.setTimeout(30000);
 
-const root = path.join(__dirname, '../..');
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const children = [];
 const agents = [];
 const servers = [];
@@ -34,7 +34,7 @@ const within = (ms, promise, what) => {
 
 const startServer = async (env = {}) => {
   const port = await getFreePort();
-  const child = spawn(process.execPath, ['-r', './tests/utils/shutdownPreload.js', 'src/index.js'], {
+  const child = spawn(process.execPath, ['--import', './tests/utils/shutdownPreload.js', 'src/index.js'], {
     cwd: root,
     env: { ...process.env, NODE_ENV: 'test', PORT: String(port), ...env },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],

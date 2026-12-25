@@ -1,4 +1,4 @@
-const rateLimit = require('express-rate-limit');
+import rateLimit from 'express-rate-limit';
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -21,8 +21,4 @@ const currentPasswordLimiter = rateLimit({
   keyGenerator: (req) => req.user.id,
 });
 
-module.exports = {
-  authLimiter,
-  emailLimiter,
-  currentPasswordLimiter,
-};
+export { authLimiter, emailLimiter, currentPasswordLimiter };

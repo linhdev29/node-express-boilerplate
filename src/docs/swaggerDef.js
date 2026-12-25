@@ -1,5 +1,9 @@
-const { version } = require('../../package.json');
-const config = require('../config/config');
+import fs from 'fs';
+import config from '../config/config.js';
+
+// a fixed path next to this file
+// eslint-disable-next-line security/detect-non-literal-fs-filename
+const { version } = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 
 const swaggerDef = {
   openapi: '3.0.0',
@@ -18,4 +22,4 @@ const swaggerDef = {
   ],
 };
 
-module.exports = swaggerDef;
+export default swaggerDef;

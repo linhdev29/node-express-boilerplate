@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-const util = require('util');
-const path = require('path');
-const fs = require('fs');
-const { execSync } = require('child_process');
+import util from 'util';
+import path from 'path';
+import fs from 'fs';
+import { exec as execCallback, execSync } from 'child_process';
 
 // Utility functions
-const exec = util.promisify(require('child_process').exec);
+const exec = util.promisify(execCallback);
 async function runCmd(command) {
   try {
     const { stdout, stderr } = await exec(command);

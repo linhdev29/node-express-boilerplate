@@ -1,11 +1,13 @@
+import { jest } from '@jest/globals';
+
 const original = { ...process.env };
 
-const loadConfig = (env) => {
+const loadConfig = async (env) => {
   jest.resetModules();
   // an empty value counts as unset, and stops a local .env file from filling it in
   Object.assign(process.env, { TRUST_PROXY: '', CORS_ORIGIN: '', APP_URL: '' }, env);
-  // eslint-disable-next-line global-require
-  return require('../../../src/config/config');
+  const { default: config } = await import('../../../src/config/config.js');
+  return config;
 };
 
 describe('Config', () => {
@@ -14,8 +16,8 @@ describe('Config', () => {
   });
 
   describe('TRUST_PROXY', () => {
-    test('should be off by default', () => {
-      expect(loadConfig({}).trustProxy).toBe(false);
+    test('should be off by default', async () => {
+      expect((await loadConfig({})).trustProxy).toBe(false);
     });
 
     test.each([
@@ -28,14 +30,14 @@ describe('Config', () => {
       ['::1,fc00::/7', ['::1', 'fc00::/7']],
       ['::ffff:10.0.0.0/104', ['::ffff:10.0.0.0/104']],
       ['::ffff:0:0/97,2001:db8::/32', ['::ffff:0:0/97', '2001:db8::/32']],
-    ])('should accept %s', (value, expected) => {
-      expect(loadConfig({ TRUST_PROXY: value }).trustProxy).toEqual(expected);
+    ])('should accept %s', async (value, expected) => {
+      expect((await loadConfig({ TRUST_PROXY: value })).trustProxy).toEqual(expected);
     });
 
     test.each(['true', 'TRUE', 'false', '-1', '1.5', 'example.com', '10.0.0.0/33', '0.0.0.0/0', 'loopback,true', ','])(
       'should reject %s',
-      (value) => {
-        expect(() => loadConfig({ TRUST_PROXY: value })).toThrow(/TRUST_PROXY/);
+      async (value) => {
+        await expect(loadConfig({ TRUST_PROXY: value })).rejects.toThrow(/TRUST_PROXY/);
       }
     );
 
@@ -51,8 +53,8 @@ describe('Config', () => {
       // wider IPv6 ranges that contain every IPv4-mapped address
       '::/1',
       '::/80',
-    ])('should reject %s, which trusts too much', (value) => {
-      expect(() => loadConfig({ TRUST_PROXY: value })).toThrow(/TRUST_PROXY/);
+    ])('should reject %s, which trusts too much', async (value) => {
+      await expect(loadConfig({ TRUST_PROXY: value })).rejects.toThrow(/TRUST_PROXY/);
     });
   });
 
@@ -71,45 +73,45 @@ describe('Config', () => {
       ' / ',
       'https://a.example.com,b.example.com',
       '*,b.example.com',
-    ])('should reject %s', (value) => {
-      expect(() => loadConfig({ CORS_ORIGIN: value })).toThrow(/CORS_ORIGIN/);
+    ])('should reject %s', async (value) => {
+      await expect(loadConfig({ CORS_ORIGIN: value })).rejects.toThrow(/CORS_ORIGIN/);
     });
 
-    test('should allow every origin by default', () => {
-      expect(loadConfig({}).corsOrigin).toBe('*');
+    test('should allow every origin by default', async () => {
+      expect((await loadConfig({})).corsOrigin).toBe('*');
     });
 
-    test('should split a comma-separated list, without trailing slashes', () => {
-      const { corsOrigin } = loadConfig({ CORS_ORIGIN: 'https://a.example.com/, http://localhost:8080' });
+    test('should split a comma-separated list, without trailing slashes', async () => {
+      const { corsOrigin } = await loadConfig({ CORS_ORIGIN: 'https://a.example.com/, http://localhost:8080' });
 
       expect(corsOrigin).toEqual(['https://a.example.com', 'http://localhost:8080']);
     });
 
-    test('should allow every origin if the list contains *', () => {
-      expect(loadConfig({ CORS_ORIGIN: 'https://a.example.com,*' }).corsOrigin).toBe('*');
+    test('should allow every origin if the list contains *', async () => {
+      expect((await loadConfig({ CORS_ORIGIN: 'https://a.example.com,*' })).corsOrigin).toBe('*');
     });
   });
 
   describe('APP_URL', () => {
-    test('should default to http://localhost:3000 outside production', () => {
-      expect(loadConfig({ NODE_ENV: 'development' }).appUrl).toBe('http://localhost:3000');
+    test('should default to http://localhost:3000 outside production', async () => {
+      expect((await loadConfig({ NODE_ENV: 'development' })).appUrl).toBe('http://localhost:3000');
     });
 
-    test('should be required in production', () => {
-      expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/APP_URL/);
+    test('should be required in production', async () => {
+      await expect(loadConfig({ NODE_ENV: 'production' })).rejects.toThrow(/APP_URL/);
     });
 
     test.each([
       ['https://app.example.com/', 'https://app.example.com'],
       ['http://example.com/base/path//', 'http://example.com/base/path'],
-    ])('should accept %s without its trailing slashes', (value, expected) => {
-      expect(loadConfig({ NODE_ENV: 'production', APP_URL: value }).appUrl).toBe(expected);
+    ])('should accept %s without its trailing slashes', async (value, expected) => {
+      expect((await loadConfig({ NODE_ENV: 'production', APP_URL: value })).appUrl).toBe(expected);
     });
 
     test.each(['app.example.com', 'ftp://example.com', 'mailto:a@example.com', 'https://example.com/?a=1'])(
       'should reject %s',
-      (value) => {
-        expect(() => loadConfig({ APP_URL: value })).toThrow(/APP_URL/);
+      async (value) => {
+        await expect(loadConfig({ APP_URL: value })).rejects.toThrow(/APP_URL/);
       }
     );
   });

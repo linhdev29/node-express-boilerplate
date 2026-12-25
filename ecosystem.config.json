@@ -4,6 +4,8 @@
       "name": "app",
       "script": "src/index.js",
       "instances": 1,
+      "exec_mode": "fork",
+      "node_args": "--unhandled-rejections=strict",
       "autorestart": true,
       "watch": false,
       "kill_timeout": 12000,

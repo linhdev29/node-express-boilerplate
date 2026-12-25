@@ -1,6 +1,7 @@
-const request = require('supertest');
-const httpStatus = require('http-status');
-const setupProductionApp = require('../utils/setupProductionApp');
+import { jest } from '@jest/globals';
+import request from 'supertest';
+import httpStatus from 'http-status';
+import setupProductionApp from '../utils/setupProductionApp.js';
 
 const production = setupProductionApp();
 

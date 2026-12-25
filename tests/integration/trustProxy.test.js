@@ -1,6 +1,6 @@
-const request = require('supertest');
-const httpStatus = require('http-status');
-const setupProductionApp = require('../utils/setupProductionApp');
+import request from 'supertest';
+import httpStatus from 'http-status';
+import setupProductionApp from '../utils/setupProductionApp.js';
 
 const original = process.env.TRUST_PROXY;
 const production = setupProductionApp();

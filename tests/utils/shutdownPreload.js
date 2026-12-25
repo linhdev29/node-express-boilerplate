@@ -1,8 +1,8 @@
 /**
- * Loaded with `node -r` into the real server by tests/integration/shutdown.test.js.
+ * Loaded with `node --import` into the real server by tests/integration/shutdown.test.js.
  * Windows cannot deliver SIGTERM to a handler, so signals are emitted from inside the process on request.
  */
-const nodemailer = require('nodemailer');
+import nodemailer from 'nodemailer';
 
 // nothing may reach a real SMTP server
 nodemailer.createTransport = () => ({
@@ -32,5 +32,9 @@ process.on('message', (message) => {
   }
 });
 
-// sent after the main module has run, so its handlers are registered
-setImmediate(() => process.send('ready'));
+// the main module is loaded after this one, asynchronously: wait until it has registered its signal handlers
+const sendReady = () => {
+  if (process.listenerCount('SIGINT')) process.send('ready');
+  else setImmediate(sendReady);
+};
+setImmediate(sendReady);
